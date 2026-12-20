@@ -32,6 +32,16 @@ const (
 	ReasonUnready          = "unready"
 )
 
+// PodReasons lists every pod deletion reason code. It is the set of values the
+// --disabled-reasons flag accepts.
+var PodReasons = []string{
+	ReasonTerminatingStuck,
+	ReasonFailedOrEvicted,
+	ReasonPendingStalled,
+	ReasonCrashOrImage,
+	ReasonUnready,
+}
+
 // Node pressure condition codes.
 const (
 	ConditionMemoryPressure = "memory_pressure"
