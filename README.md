@@ -149,6 +149,7 @@ spec:
 | `cleanup.thresholdDuration`    | Age/duration required before deleting an unhealthy pod | `"5m"`                                        |
 | `cleanup.terminatingThreshold` | Threshold duration for stuck terminating pods          | `"5m"`                                        |
 | `cleanup.restartThreshold`     | Minimum restart count for CrashLoop pods               | `3`                                           |
+| `cleanup.disabledReasons`      | Deletion reasons to turn off (`terminating_stuck`, `failed_or_evicted`, `pending_stalled`, `crashloop_or_image_error`, `unready`) | `[]` |
 | `cleanup.ignoreAnnotation`     | Annotation or label key used to ignore pods            | `"cleanup.k8s.io/ignore"`                     |
 | `cleanup.namespaces`           | Target namespaces list (empty list scans all)          | `[]`                                          |
 | `cleanup.excludedNamespaces`   | Namespaces excluded from evaluation                    | `[kube-system, kube-public, kube-node-lease]` |
