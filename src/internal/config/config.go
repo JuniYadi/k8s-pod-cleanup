@@ -4,8 +4,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/juniyadi/k8s-pod-cleanup/internal/metrics"
 )
 
 // Config represents runtime settings for the cleaner.
@@ -16,6 +19,7 @@ type Config struct {
 	IgnoreAnnotation           string
 	ThresholdDuration          time.Duration
 	RestartThreshold           int32
+	DisabledReasons            map[string]bool // pod deletion reason codes that must never delete a pod
 	DryRun                     bool
 	Force                      bool
 	LogLevel                   string
@@ -66,6 +70,7 @@ func ParseFlagsWithArgs(args []string) (*Config, error) {
 	var namespacesStr string
 	var excludedNamespacesStr string
 	var restartThreshold int
+	var disabledReasonsStr string
 
 	fs := flag.NewFlagSet("k8s-pod-cleanup", flag.ContinueOnError)
 
@@ -76,6 +81,7 @@ func ParseFlagsWithArgs(args []string) (*Config, error) {
 	fs.DurationVar(&cfg.ThresholdDuration, "threshold-duration", getEnvDuration("THRESHOLD_DURATION", 5*time.Minute), "Minimum duration a pod must remain in an unhealthy state before being deleted.")
 	fs.DurationVar(&cfg.TerminationThreshold, "terminating-threshold", getEnvDuration("TERMINATING_THRESHOLD", 5*time.Minute), "Minimum duration a pod stuck in Terminating status before deletion.")
 	fs.IntVar(&restartThreshold, "restart-threshold", getEnvInt("RESTART_THRESHOLD", 3), "Minimum container restarts for CrashLoop conditions.")
+	fs.StringVar(&disabledReasonsStr, "disabled-reasons", getEnv("DISABLED_REASONS", ""), "Comma-separated pod deletion reasons to turn off: "+strings.Join(metrics.PodReasons, ", ")+".")
 	fs.BoolVar(&cfg.DryRun, "dry-run", getEnvBool("DRY_RUN", false), "Simulate pod deletion without performing actual API calls.")
 	fs.BoolVar(&cfg.Force, "force", getEnvBool("FORCE", false), "Force delete pod immediately with zero grace period (gracePeriodSeconds=0).")
 	fs.StringVar(&cfg.LogLevel, "log-level", getEnv("LOG_LEVEL", "info"), "Logging level: debug, info, warn, error.")
@@ -96,6 +102,12 @@ func ParseFlagsWithArgs(args []string) (*Config, error) {
 	}
 	cfg.RestartThreshold = int32(restartThreshold)
 
+	disabled, err := parseDisabledReasons(disabledReasonsStr)
+	if err != nil {
+		return nil, err
+	}
+	cfg.DisabledReasons = disabled
+
 	if namespacesStr != "" {
 		cfg.Namespaces = splitAndTrim(namespacesStr)
 	}
@@ -105,6 +117,20 @@ func ParseFlagsWithArgs(args []string) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// parseDisabledReasons validates a comma-separated list against the known reason
+// codes. An unknown code is an error, so a typo can never silently leave a
+// cleanup rule enabled.
+func parseDisabledReasons(s string) (map[string]bool, error) {
+	disabled := map[string]bool{}
+	for _, r := range splitAndTrim(s) {
+		if !slices.Contains(metrics.PodReasons, r) {
+			return nil, fmt.Errorf("unknown disabled reason %q (valid: %s)", r, strings.Join(metrics.PodReasons, ", "))
+		}
+		disabled[r] = true
+	}
+	return disabled, nil
 }
 
 func splitAndTrim(s string) []string {
