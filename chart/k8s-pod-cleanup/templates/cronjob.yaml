@@ -46,6 +46,9 @@ spec:
                 - --restart-threshold={{ .Values.cleanup.restartThreshold }}
                 - --ignore-annotation={{ .Values.cleanup.ignoreAnnotation }}
                 - --log-level={{ .Values.cleanup.logLevel }}
+                {{- if .Values.cleanup.disabledReasons }}
+                - --disabled-reasons={{ .Values.cleanup.disabledReasons | join "," }}
+                {{- end }}
                 {{- if .Values.cleanup.namespaces }}
                 - --namespaces={{ .Values.cleanup.namespaces | join "," }}
                 {{- end }}

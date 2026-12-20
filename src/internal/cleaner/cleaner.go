@@ -175,6 +175,9 @@ func (c *Cleaner) EvaluatePod(pod *corev1.Pod) Decision {
 
 	// 2. Terminating Stuck Pods
 	if pod.DeletionTimestamp != nil {
+		if c.reasonDisabled(metrics.ReasonTerminatingStuck) {
+			return disabledDecision(metrics.ReasonTerminatingStuck)
+		}
 		terminatingDuration := now.Sub(pod.DeletionTimestamp.Time)
 		if terminatingDuration >= c.cfg.TerminationThreshold {
 			return Decision{
@@ -191,6 +194,9 @@ func (c *Cleaner) EvaluatePod(pod *corev1.Pod) Decision {
 
 	// 3. Evicted / Failed / Succeeded Phases
 	if pod.Status.Phase == corev1.PodFailed || pod.Status.Phase == corev1.PodSucceeded || pod.Status.Reason == "Evicted" {
+		if c.reasonDisabled(metrics.ReasonFailedOrEvicted) {
+			return disabledDecision(metrics.ReasonFailedOrEvicted)
+		}
 		if podAge >= c.cfg.ThresholdDuration {
 			return Decision{
 				ShouldDelete: true,
@@ -204,6 +210,9 @@ func (c *Cleaner) EvaluatePod(pod *corev1.Pod) Decision {
 
 	// 4. Stalled Pending Pods
 	if pod.Status.Phase == corev1.PodPending {
+		if c.reasonDisabled(metrics.ReasonPendingStalled) {
+			return disabledDecision(metrics.ReasonPendingStalled)
+		}
 		if podAge >= c.cfg.ThresholdDuration {
 			return Decision{
 				ShouldDelete: true,
@@ -219,7 +228,7 @@ func (c *Cleaner) EvaluatePod(pod *corev1.Pod) Decision {
 	for _, cs := range pod.Status.ContainerStatuses {
 		if cs.State.Waiting != nil {
 			reason := cs.State.Waiting.Reason
-			if isCrashOrImageError(reason) && cs.RestartCount >= c.cfg.RestartThreshold {
+			if isCrashOrImageError(reason) && cs.RestartCount >= c.cfg.RestartThreshold && !c.reasonDisabled(metrics.ReasonCrashOrImage) {
 				if podAge >= c.cfg.ThresholdDuration {
 					return Decision{
 						ShouldDelete: true,
@@ -235,7 +244,7 @@ func (c *Cleaner) EvaluatePod(pod *corev1.Pod) Decision {
 	for _, ics := range pod.Status.InitContainerStatuses {
 		if ics.State.Waiting != nil {
 			reason := ics.State.Waiting.Reason
-			if isCrashOrImageError(reason) && ics.RestartCount >= c.cfg.RestartThreshold {
+			if isCrashOrImageError(reason) && ics.RestartCount >= c.cfg.RestartThreshold && !c.reasonDisabled(metrics.ReasonCrashOrImage) {
 				if podAge >= c.cfg.ThresholdDuration {
 					return Decision{
 						ShouldDelete: true,
@@ -249,7 +258,7 @@ func (c *Cleaner) EvaluatePod(pod *corev1.Pod) Decision {
 	}
 
 	// 6. Running but Ready Condition is False
-	if pod.Status.Phase == corev1.PodRunning {
+	if pod.Status.Phase == corev1.PodRunning && !c.reasonDisabled(metrics.ReasonUnready) {
 		for _, cond := range pod.Status.Conditions {
 			if cond.Type == corev1.PodReady && cond.Status == corev1.ConditionFalse {
 				unreadyDuration := now.Sub(cond.LastTransitionTime.Time)
@@ -266,6 +275,16 @@ func (c *Cleaner) EvaluatePod(pod *corev1.Pod) Decision {
 	}
 
 	return Decision{ShouldDelete: false, Reason: "Pod is healthy or within acceptable thresholds"}
+}
+
+// reasonDisabled reports whether a deletion reason was turned off with
+// --disabled-reasons. A disabled reason never deletes a pod.
+func (c *Cleaner) reasonDisabled(code string) bool {
+	return c.cfg.DisabledReasons[code]
+}
+
+func disabledDecision(code string) Decision {
+	return Decision{ShouldDelete: false, Reason: "Deletion reason " + code + " is disabled"}
 }
 
 func (c *Cleaner) isOptedOut(pod *corev1.Pod) bool {

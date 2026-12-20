@@ -42,6 +42,12 @@ cleanup:
   terminatingThreshold: "5m"
   # Number of container restarts required for CrashLoopBackOff/ImagePullBackOff detection
   restartThreshold: 3
+  # Deletion reasons to turn off. Valid: terminating_stuck, failed_or_evicted,
+  # pending_stalled, crashloop_or_image_error, unready.
+  # Pods owned by a controller that crash-loop come straight back after a delete
+  # (and kubelet backoff resets), so disable crashloop_or_image_error, unready and
+  # pending_stalled when you alert on crash loops instead.
+  disabledReasons: []
   # Annotation or label key used to ignore pods from cleanup
   ignoreAnnotation: "cleanup.k8s.io/ignore"
   # Log level (debug, info, warn, error)

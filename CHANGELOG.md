@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`--disabled-reasons`** (env `DISABLED_REASONS`, Helm `cleanup.disabledReasons`): turn off individual deletion reasons (`terminating_stuck`, `failed_or_evicted`, `pending_stalled`, `crashloop_or_image_error`, `unready`). Unknown codes are rejected at startup. Default is empty, so behaviour is unchanged. Use it to stop deleting controller-owned pods that crash-loop: they are recreated at once, kubelet backoff resets, and the churn makes GitOps controllers re-reconcile.
 - **Prometheus Metrics via Pushgateway** ([#1](https://github.com/JuniYadi/k8s-pod-cleanup/issues/1)):
   - Per-run metrics pushed to a Prometheus Pushgateway at the end of each run: pods evaluated, pods deleted by namespace and reason, deletion errors, nodes evaluated/pressured/cordoned, pods evacuated, run duration, last run timestamp, run outcome, and dry-run state.
   - New flags `--pushgateway-url` and `--pushgateway-job`; basic auth credentials read from `PUSHGATEWAY_USERNAME` / `PUSHGATEWAY_PASSWORD` only, so they never appear in the pod spec.
